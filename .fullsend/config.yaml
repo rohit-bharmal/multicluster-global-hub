@@ -1,5 +1,5 @@
-# POC: a human adds fullsend to a public ACM CVE issue with Global Hub component.
-# The code agent first checks applicability and creates a PR only when needed.
+# POC: a human adds fullsend to an ACM issue with Global Hub component.
+# The code agent checks applicability and existing PRs before proposing a fix.
 version: "1"
 roles:
   - coder
@@ -37,7 +37,7 @@ progress:
 
 agents:
   - name: code
-    source: harness/cve-code.yaml
+    source: harness/jira-code.yaml
     model: gateway/rits/zai-org/glm-5-3
   - name: review
     model: gateway/rits/zai-org/glm-5-3
