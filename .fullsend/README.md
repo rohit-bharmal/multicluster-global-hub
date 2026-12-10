@@ -1,10 +1,11 @@
 # Fullsend CVE POC in this fork
 
-Add `fullsend` to a publicly disclosed CVE issue in Jira project ACM. The
-scheduled poller runs the Fullsend Code agent against this fork. Its first
-task is to verify that the CVE affects this repository. If no change is
-needed, it leaves the tree clean and records a no-PR reason on the Jira
-issue. If a fix is needed here, Fullsend opens a PR in this fork.
+Have a different Jira user add `fullsend` to a publicly disclosed CVE issue
+in Jira project ACM. The scheduled poller runs the Fullsend Code agent
+against this fork. Its first task is to verify that the CVE affects this
+repository. If no change is needed, it leaves the tree clean and records a
+no-PR reason on the Jira issue. If a fix is needed here, Fullsend opens a PR
+in this fork.
 
 The Code agent adds `ready-for-review` to its PR, but this POC does not use
 that label to launch review. Add `fullsend-review` to a same-repository PR
@@ -20,9 +21,9 @@ workflows can access Actions secrets.
    for `rohit-bharmal/multicluster-global-hub`.
 2. Add these **repository secrets** under Settings → Secrets and variables →
    Actions:
-   - `FULLSEND_JIRA_TOKEN`: dedicated Atlassian service account's scoped API
-     token. Do not use the Jira account that adds the label. Leave
-     `FULLSEND_JIRA_EMAIL` unset for a scoped service account token.
+   - `FULLSEND_JIRA_TOKEN`: the personal Jira API token used for this POC.
+   - `FULLSEND_JIRA_EMAIL`: the email address of that Jira account, required
+     for Basic authentication with a personal API token.
    - `FULLSEND_INFERENCE_GATEWAY_API_KEY`: EnMaaS API token.
 3. Add `FULLSEND_MINT_URL` as a repository **variable** with value
    `https://mint.fullsend.sh`. The gateway URL and model are in
@@ -30,9 +31,10 @@ workflows can access Actions secrets.
 4. Create the GitHub PR label `fullsend-review` in the fork.
 5. Merge these files into the fork's default branch. Scheduled workflows
    run from that branch. Use the `fullsend Jira poll` workflow's manual
-   dispatch for the first check, then add `fullsend` to one suitable public
-   CVE issue. Only use issues whose Jira title, description, comments, and
-   fields are appropriate for a public PR or workflow log.
+   dispatch for the first check, then have another Jira user add `fullsend`
+   to one suitable public CVE issue. Only use issues whose Jira title,
+   description, comments, and fields are appropriate for a public PR or
+   workflow log.
 
 The EnMaaS model is configured as an OpenAI Chat Completions model. Confirm
 that `rits/zai-org/glm-5-3` supports tool calls on that endpoint before the
