@@ -116,13 +116,23 @@ func (c *TransportCtrl) Reconcile(ctx context.Context, request ctrl.Request) (ct
 		return ctrl.Result{}, err
 	}
 
-	// currently, transport type is always kafka
-	c.transportConfig.TransportType = string(transport.Kafka)
+	// the transport type is decided by the entries in the transport secret:
+	// kafka.yaml selects the kafka transport (the default), and webhook.yaml
+	// (without kafka.yaml) selects the webhook transport, which is only
+	// supported on the agent (for example, the standalone event exporter) to
+	// deliver events to a customer TLS endpoint.
+	_, enableKafka := secret.Data["kafka.yaml"]
+	_, enableWebhook := secret.Data["webhook.yaml"]
+
 	var updated bool
 	var err error
 
-	_, enableKafka := secret.Data["kafka.yaml"]
-	if enableKafka {
+	switch {
+	case enableKafka:
+		if enableWebhook {
+			log.Info("the webhook transport is ignored, because the kafka transport (kafka.yaml) is enabled")
+		}
+		c.transportConfig.TransportType = string(transport.Kafka)
 		updated, err = c.ReconcileKafkaCredential(ctx, secret)
 		if err != nil {
 			return ctrl.Result{}, err
@@ -136,6 +146,29 @@ func (c *TransportCtrl) Reconcile(ctx context.Context, request ctrl.Request) (ct
 				return ctrl.Result{}, err
 			}
 		}
+	case enableWebhook:
+		if c.inManager {
+			return ctrl.Result{}, fmt.Errorf(
+				"the webhook transport (webhook.yaml in the secret) is not supported in the manager",
+			)
+		}
+		if c.transportConfig.TransportType != string(transport.Webhook) {
+			log.Info("enable the webhook transport, the kafka transport is disabled")
+		}
+		c.transportConfig.TransportType = string(transport.Webhook)
+		// webhook transport: there is nothing to consume, only reconcile the producer
+		updated, err = c.ReconcileWebhookCredential(ctx, secret)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if updated {
+			log.Infof("webhook credential is updated, reconciling producer")
+			if err := c.ReconcileProducer(); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
+	default:
+		c.transportConfig.TransportType = string(transport.Kafka)
 	}
 
 	// if the rest.yaml exist, then build the rest client
@@ -157,10 +190,12 @@ func (c *TransportCtrl) Reconcile(ctx context.Context, request ctrl.Request) (ct
 	}
 
 	// Only invoke the callback if all required transport components are initialized
-	// In manager mode (!disableConsumer), we need both producer and consumer
+	// In manager mode (!disableConsumer), we need both producer and consumer.
+	// The webhook transport has no consumer, so the producer is sufficient.
 	// If consumer is not ready yet, requeue and wait
 	if c.transportCallback != nil {
-		if !c.disableConsumer && c.transportClient.consumer == nil {
+		if !c.disableConsumer && c.transportConfig.TransportType != string(transport.Webhook) &&
+			c.transportClient.consumer == nil {
 			log.Infof("consumer is not ready yet, requeue to wait for consumer initialization")
 			return ctrl.Result{Requeue: true, RequeueAfter: 5 * time.Second}, nil
 		}
@@ -174,6 +209,29 @@ func (c *TransportCtrl) Reconcile(ctx context.Context, request ctrl.Request) (ct
 
 // ReconcileProducer, transport config is changed, then create/update the producer
 func (c *TransportCtrl) ReconcileProducer() error {
+	// the webhook transport delivers all the events to the configured TLS endpoint,
+	// there is no topic for the producer
+	if c.transportConfig.TransportType == string(transport.Webhook) {
+		if c.transportClient.producer == nil {
+			sender, err := producer.NewWebhookProducer(
+				c.transportConfig.WebhookCredential, producer.DefaultWebhookTimeout,
+			)
+			if err != nil {
+				return fmt.Errorf("failed to create/update the producer: %w", err)
+			}
+			c.transportClient.producer = sender
+		} else {
+			if err := c.transportClient.producer.Reconnect(c.transportConfig, ""); err != nil {
+				return fmt.Errorf("failed to reconnect the producer: %w", err)
+			}
+		}
+		return nil
+	}
+
+	if c.transportConfig.KafkaCredential == nil {
+		return fmt.Errorf("the kafka credential in the transport config must not be nil")
+	}
+
 	// set producerTopic to spec or status topic based on running in manager or not
 	if c.inManager {
 		c.producerTopic = c.transportConfig.KafkaCredential.SpecTopic
@@ -327,6 +385,32 @@ func (c *TransportCtrl) ResyncKafkaClientSecret(ctx context.Context, kafkaConn *
 
 	transportSecret.Annotations[constants.KafkaClusterIdAnnotation] = kafkaConn.ClusterID
 	return c.runtimeClient.Update(ctx, transportSecret)
+}
+
+// ReconcileWebhookCredential update the webhook delivery credential based on the
+// secret, return true if the webhook credential is updated
+func (c *TransportCtrl) ReconcileWebhookCredential(ctx context.Context, secret *corev1.Secret) (
+	updated bool, err error,
+) {
+	webhookConn, err := config.GetWebhookConnBySecret(secret, c.runtimeClient)
+	if err != nil {
+		return updated, err
+	}
+
+	// update the watching secret list
+	if webhookConn.CASecretName != "" && !utils.ContainsString(c.extraSecretNames, webhookConn.CASecretName) {
+		c.extraSecretNames = append(c.extraSecretNames, webhookConn.CASecretName)
+	}
+	if webhookConn.ClientSecretName != "" && !utils.ContainsString(c.extraSecretNames, webhookConn.ClientSecretName) {
+		c.extraSecretNames = append(c.extraSecretNames, webhookConn.ClientSecretName)
+	}
+
+	if reflect.DeepEqual(c.transportConfig.WebhookCredential, webhookConn) {
+		return updated, err
+	}
+	updated = true
+	c.transportConfig.WebhookCredential = webhookConn
+	return updated, err
 }
 
 func (c *TransportCtrl) ReconcileRestfulCredential(ctx context.Context, secret *corev1.Secret) (
