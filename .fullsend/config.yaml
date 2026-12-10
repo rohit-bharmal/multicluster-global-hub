@@ -1,0 +1,51 @@
+# POC: a human adds the fullsend label to a public CVE issue in ACM.
+# The code agent first checks applicability and creates a PR only when needed.
+version: "1"
+roles:
+  - coder
+  - review
+runtime: pi
+mint_url: https://mint.fullsend.sh
+
+tracker:
+  jira:
+    base_url: https://redhat.atlassian.net
+    project: ACM
+    poll:
+      enabled: true
+      query: 'labels = "fullsend" AND statusCategory != Done ORDER BY updated DESC'
+
+authorization:
+  - provider: jira
+    labels: jira_editors
+
+inference:
+  gateway:
+    # Fullsend adds /v1 to this URL.
+    url: https://api.enmaas.devshift.net
+    auth: api-key
+    models:
+      rits/zai-org/glm-5-3:
+        api: openai-completions
+
+artifacts:
+  by_source:
+    jira: metadata
+progress:
+  by_source:
+    jira: quiet
+
+agents:
+  - name: code
+    source: harness/cve-code.yaml
+    model: gateway/rits/zai-org/glm-5-3
+  - name: review
+    model: gateway/rits/zai-org/glm-5-3
+    # The Code post-script adds ready-for-review automatically. Human review
+    # stays opt-in through a separate label.
+    trigger: >-
+      event.entity.kind == "change_proposal"
+      && event.transition.kind == "label_changed"
+      && event.transition.label.name == "fullsend-review"
+      && event.transition.label.action == "added"
+      && event.actor.kind == "human"

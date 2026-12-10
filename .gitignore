@@ -48,3 +48,4 @@ openspec/*
 .claude/commands/openspec
 .claude/rules/
 .venv/
+.fullsend-cache/
