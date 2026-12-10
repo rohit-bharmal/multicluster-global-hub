@@ -1,12 +1,11 @@
-# Fullsend CVE POC in this fork
+# Fullsend Jira POC in this fork
 
-Have a different Jira user add `fullsend` to a publicly disclosed CVE issue
-in Jira project ACM with component `Global Hub`. The scheduled poller runs
-the Fullsend Code agent
-against this fork. Its first task is to verify that the CVE affects this
-repository. If no change is needed, it leaves the tree clean and records a
-no-PR reason on the Jira issue. If a fix is needed here, Fullsend opens a PR
-in this fork.
+Have a different Jira user add `fullsend` to an ACM CVE, bug, or task with
+component `Global Hub`. The scheduled poller runs the Fullsend Code agent
+against this fork. It checks the target branch, existing PRs, and whether
+work is needed here. A false positive, duplicate, completed fix, or issue
+for another repository gets a no-PR reason on Jira. When a change is needed
+here, Fullsend opens a PR in this fork.
 
 The Code agent adds `ready-for-review` to its PR, but this POC does not use
 that label to launch review. Add `fullsend-review` to a same-repository PR
@@ -14,11 +13,11 @@ when you want Fullsend Review to run. Before adding it, check that the PR did
 not change `.github/workflows/` or `.fullsend/`, since same-repository PR
 workflows can access Actions secrets.
 
-For this repository, the Code agent reads the Global Hub product version from
-the Jira title and targets the mapped release branch in this fork. For
-example, `(v1.7)` targets `release-2.16`. A missing or ambiguous version
-produces no PR. The mappings for `glo-grafana` and `postgres_exporter` will
-be applied when those repositories are onboarded.
+The Code agent reads a Global Hub product version from the Jira title and
+targets its mapped release branch. For example, `(v1.7)` targets
+`release-2.16`. With no version in the title, it targets `main`; multiple
+or unsupported versions produce no PR. The mappings for `glo-grafana` and
+`postgres_exporter` will be applied when those repositories are onboarded.
 
 ## One-time fork setup
 
@@ -39,7 +38,7 @@ be applied when those repositories are onboarded.
 5. Merge these files into the fork's default branch. Scheduled workflows
    run from that branch. Use the `fullsend Jira poll` workflow's manual
    dispatch for the first check, then have another Jira user add `fullsend`
-   to one suitable public CVE issue. Only use issues whose Jira title,
+   to one suitable issue. Only use issues whose Jira title,
    description, comments, and fields are appropriate for a public PR or
    workflow log.
 
