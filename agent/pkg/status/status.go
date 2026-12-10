@@ -97,9 +97,14 @@ func addKafkaSyncer(ctx context.Context, mgr ctrl.Manager, producer transport.Pr
 		return err
 	}
 
-	// lunch a time filter, it must be called after filter.RegisterTimeFilter(key)
-	if err := filter.LaunchTimeFilter(ctx, runtimeClient, agentConfig.PodNamespace,
-		agentConfig.TransportConfig.KafkaCredential.StatusTopic); err != nil {
+	// lunch a time filter, it must be called after filter.RegisterTimeFilter(key).
+	// The topic is only used to namespace the state entries, in the webhook
+	// transport there is no status topic.
+	statusTopic := ""
+	if agentConfig.TransportConfig != nil && agentConfig.TransportConfig.KafkaCredential != nil {
+		statusTopic = agentConfig.TransportConfig.KafkaCredential.StatusTopic
+	}
+	if err := filter.LaunchTimeFilter(ctx, runtimeClient, agentConfig.PodNamespace, statusTopic); err != nil {
 		return fmt.Errorf("failed to launch time filter: %w", err)
 	}
 	return nil

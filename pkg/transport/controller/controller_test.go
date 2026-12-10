@@ -29,6 +29,7 @@ import (
 
 	"github.com/stolostron/multicluster-global-hub/pkg/constants"
 	"github.com/stolostron/multicluster-global-hub/pkg/transport"
+	"github.com/stolostron/multicluster-global-hub/pkg/transport/producer"
 	"github.com/stolostron/multicluster-global-hub/pkg/utils"
 )
 
@@ -183,6 +184,85 @@ func TestInventorySecretCtrlReconcile(t *testing.T) {
 	result, err = secretController.Reconcile(ctx, req)
 	assert.NoError(t, err)
 	assert.False(t, result.Requeue)
+}
+
+func TestWebhookSecretCtrlReconcile(t *testing.T) {
+	// Set up a fake Kubernetes client
+	scheme := runtime.NewScheme()
+	_ = corev1.AddToScheme(scheme)
+
+	fakeClient := fake.NewClientBuilder().WithScheme(scheme).Build()
+	ctx := context.TODO()
+
+	callbackInvoked := false
+	secretController := &TransportCtrl{
+		secretNamespace: "default",
+		secretName:      "test-secret",
+		transportConfig: &transport.TransportInternalConfig{FailureThreshold: 100},
+		transportCallback: func(transport.TransportClient) error {
+			callbackInvoked = true
+			return nil
+		},
+		transportClient:  &TransportClient{},
+		runtimeClient:    fakeClient,
+		extraSecretNames: make([]string, 2),
+	}
+
+	webhookConn := &transport.WebhookConfig{
+		URL:    "https://webhook.example.com/events",
+		CACert: base64.StdEncoding.EncodeToString(rootPEM),
+	}
+	webhookYaml, err := webhookConn.YamlMarshal(true)
+	assert.NoError(t, err)
+
+	webhookSecret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Namespace: "default",
+			Name:      "test-secret",
+		},
+		Data: map[string][]byte{
+			"webhook.yaml": webhookYaml,
+		},
+	}
+	_ = fakeClient.Create(ctx, webhookSecret)
+
+	req := reconcile.Request{
+		NamespacedName: types.NamespacedName{
+			Namespace: "default",
+			Name:      "test-secret",
+		},
+	}
+
+	// Reconcile the webhook transport
+	result, err := secretController.Reconcile(ctx, req)
+	assert.NoError(t, err)
+	assert.False(t, result.Requeue)
+	assert.Equal(t, string(transport.Webhook), secretController.transportConfig.TransportType)
+	assert.NotNil(t, secretController.transportConfig.WebhookCredential)
+	_, isWebhookProducer := secretController.transportClient.producer.(*producer.WebhookProducer)
+	assert.True(t, isWebhookProducer, "the producer should be a WebhookProducer")
+	assert.Nil(t, secretController.transportClient.consumer,
+		"the webhook transport has nothing to consume")
+	assert.True(t, callbackInvoked)
+
+	// Reconcile again with an unchanged credential
+	result, err = secretController.Reconcile(ctx, req)
+	assert.NoError(t, err)
+	assert.False(t, result.Requeue)
+
+	// The webhook transport is not supported in the manager
+	managerController := &TransportCtrl{
+		secretNamespace:  "default",
+		secretName:       "test-secret",
+		transportConfig:  &transport.TransportInternalConfig{FailureThreshold: 100},
+		transportClient:  &TransportClient{},
+		runtimeClient:    fakeClient,
+		inManager:        true,
+		extraSecretNames: make([]string, 2),
+	}
+	_, err = managerController.Reconcile(ctx, req)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "not supported in the manager")
 }
 
 var rootPEM = []byte(`
