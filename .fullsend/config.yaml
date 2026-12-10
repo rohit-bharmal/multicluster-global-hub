@@ -1,4 +1,4 @@
-# POC: a human adds the fullsend label to a public CVE issue in ACM.
+# POC: a human adds fullsend to a public ACM CVE issue with Global Hub component.
 # The code agent first checks applicability and creates a PR only when needed.
 version: "1"
 roles:
@@ -13,7 +13,7 @@ tracker:
     project: ACM
     poll:
       enabled: true
-      query: 'labels = "fullsend" AND statusCategory != Done ORDER BY updated DESC'
+      query: 'component = "Global Hub" AND labels = "fullsend" AND statusCategory != Done ORDER BY updated DESC'
 
 authorization:
   - provider: jira

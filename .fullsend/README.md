@@ -1,7 +1,8 @@
 # Fullsend CVE POC in this fork
 
 Have a different Jira user add `fullsend` to a publicly disclosed CVE issue
-in Jira project ACM. The scheduled poller runs the Fullsend Code agent
+in Jira project ACM with component `Global Hub`. The scheduled poller runs
+the Fullsend Code agent
 against this fork. Its first task is to verify that the CVE affects this
 repository. If no change is needed, it leaves the tree clean and records a
 no-PR reason on the Jira issue. If a fix is needed here, Fullsend opens a PR
@@ -12,6 +13,12 @@ that label to launch review. Add `fullsend-review` to a same-repository PR
 when you want Fullsend Review to run. Before adding it, check that the PR did
 not change `.github/workflows/` or `.fullsend/`, since same-repository PR
 workflows can access Actions secrets.
+
+For this repository, the Code agent reads the Global Hub product version from
+the Jira title and targets the mapped release branch in this fork. For
+example, `(v1.7)` targets `release-2.16`. A missing or ambiguous version
+produces no PR. The mappings for `glo-grafana` and `postgres_exporter` will
+be applied when those repositories are onboarded.
 
 ## One-time fork setup
 
