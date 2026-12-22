@@ -15,6 +15,49 @@ Default and hosted are import modes for a managed hub in a Global Hub installati
 
 Availability still depends on the resources and integrations installed on the managed hub. For example, `event.clustergroupupgrade` requires Topology Aware Lifecycle Manager (TALM), and `security.alertcounts` requires the Red Hat Advanced Cluster Security (RHACS) integration.
 
+## Receiving events
+
+An ACM customer who consumes the events can receive the CloudEvents that the agent publishes in two ways. Both carry the same payloads described by this document:
+
+- **Kafka:** the default. The agent publishes to the configured Kafka status topic, and the customer consumes from Kafka. This is the only option for a managed hub imported into a Global Hub installation, because the Global Hub manager itself consumes the status topic.
+- **WebHook:** the agent delivers each event over TLS directly to a customer-provided HTTPS endpoint. This is available for the standalone agent (for example, the event exporter), where the transport secret decides the delivery option. The first version is TLS-only.
+
+### WebHook delivery
+
+To select the webhook delivery, put a `webhook.yaml` entry in the `transport-config` secret instead of `kafka.yaml`:
+
+```yaml
+apiVersion: v1
+data:
+  webhook.yaml: dXJsOiBodHRwczov...
+kind: Secret
+metadata:
+  name: transport-config
+  namespace: $APP_NAME
+type: Opaque
+```
+
+The decoded `webhook.yaml` schema:
+
+```yaml
+url: https://webhook.example.com/events
+# the CA certificate that signs the webhook server certificate (base64 PEM).
+ca.crt: LS0...
+# optional mutual TLS identity of the agent
+client.crt: LS0...
+client.key: LS0...
+```
+
+The certificate fields can alternatively reference secrets that contain them by setting `ca.secret` and `client.secret`.
+
+The webhook option has the following contract:
+
+- The URL scheme must be `https`; plain HTTP endpoints are rejected.
+- Each event is posted once with the `POST` method in the structured CloudEvents content mode: the JSON envelope and the payload are in one body, and the content type is `application/cloudevents+json`.
+- The endpoint must answer with a `2xx` status code. Any other status, or a request failure, is treated as a delivery error and logged by the agent.
+- When `kafka.yaml` is also present, the Kafka delivery is used and `webhook.yaml` is ignored.
+- `rest.yaml` still selects the Inventory API requester independently of the delivery option.
+
 ## Status topic
 
 All CloudEvent types in this document are sent from the agent to the manager on the configured Kafka status topic.
@@ -23,6 +66,7 @@ There is no separate topic for the `event.*` types.
 - With the built-in Kafka configuration, the default topic pattern is `gh-status.*`; the agent replaces `*` with its managed hub name, producing a topic such as `gh-status.hub1`.
 - With bring-your-own Kafka, the default is the shared topic `gh-status`. A custom status topic can also be configured.
 - In standalone deployments, the topic is read from the agent transport configuration.
+- In standalone deployments that use the [WebHook delivery](#receiving-events), events are posted to the configured endpoint instead and no Kafka topic is used.
 
 ## CloudEvent type reference
 

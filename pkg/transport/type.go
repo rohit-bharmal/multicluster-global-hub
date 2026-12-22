@@ -17,9 +17,10 @@ type TransportType string
 
 const (
 	// transportType values
-	Kafka TransportType = "kafka"
-	Chan  TransportType = "chan"
-	Rest  TransportType = "rest"
+	Kafka   TransportType = "kafka"
+	Chan    TransportType = "chan"
+	Rest    TransportType = "rest"
+	Webhook TransportType = "webhook"
 )
 
 // transport protocol
@@ -40,6 +41,7 @@ type TransportInternalConfig struct {
 	EnableDatabaseOffset bool
 	// set the kafka credential in the transport controller
 	KafkaCredential   *KafkaConfig
+	WebhookCredential *WebhookConfig
 	RestfulCredential *RestfulConfig
 	Extends           map[string]interface{}
 	FailureThreshold  int

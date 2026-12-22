@@ -60,8 +60,12 @@ func (c *initController) addACMController(ctx context.Context, request ctrl.Requ
 		return ctrl.Result{}, fmt.Errorf("failed to add the syncer: %w", err)
 	}
 
-	// only enable the status controller in the standalone mode
-	if c.agentConfig.DeployMode == string(constants.StandaloneMode) {
+	// only enable the status controller in the standalone mode. The webhook
+	// transport is an event exporter transport: there is nothing to consume,
+	// so the spec controllers are not started in any deploy mode.
+	if c.agentConfig.DeployMode == string(constants.StandaloneMode) ||
+		(c.agentConfig.TransportConfig != nil &&
+			c.agentConfig.TransportConfig.TransportType == string(transport.Webhook)) {
 		return ctrl.Result{}, nil
 	}
 
@@ -98,9 +102,15 @@ func (c *initController) addStackRoxCentrals() (result ctrl.Result, err error) {
 
 	// Create the object that polls the StackRox API and publishes the message, then add it to the controller
 	// manager so that it will be started automatically.
+	// The topic is only used to namespace the messages, in the webhook transport
+	// there is no status topic.
+	statusTopic := ""
+	if c.agentConfig.TransportConfig != nil && c.agentConfig.TransportConfig.KafkaCredential != nil {
+		statusTopic = c.agentConfig.TransportConfig.KafkaCredential.StatusTopic
+	}
 	syncer, err := security.NewStackRoxSyncer().
 		SetLogger(logger.ZapLogger("stackrox-syncer")).
-		SetTopic(c.agentConfig.TransportConfig.KafkaCredential.StatusTopic).
+		SetTopic(statusTopic).
 		SetProducer(c.transportClient.GetProducer()).
 		SetKubernetesClient(c.mgr.GetClient()).
 		SetPollInterval(c.agentConfig.StackroxPollInterval).
