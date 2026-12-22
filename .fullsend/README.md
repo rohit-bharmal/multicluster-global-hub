@@ -27,10 +27,14 @@ or unsupported versions produce no PR. The mappings for `glo-grafana` and
    for `rohit-bharmal/multicluster-global-hub`.
 2. Add these **repository secrets** under Settings → Secrets and variables →
    Actions:
-   - `FULLSEND_JIRA_TOKEN`: the personal Jira API token used for this POC.
-   - `FULLSEND_JIRA_EMAIL`: the email address of that Jira account, required
-     for Basic authentication with a personal API token.
+   - `FULLSEND_JIRA_CLIENT_ID`: the Jira service account OAuth client ID.
+   - `FULLSEND_JIRA_CLIENT_SECRET`: the matching OAuth client secret.
    - `FULLSEND_INFERENCE_GATEWAY_API_KEY`: EnMaaS API token.
+   Add both OAuth secrets before merging the workflow change. The existing
+   Jira token and email secrets remain in use until that merge. After a
+   successful OAuth poll, delete `FULLSEND_JIRA_TOKEN` and
+   `FULLSEND_JIRA_EMAIL`; the two Jira credential types must not be passed
+   to Fullsend together. Never commit the client ID or secret.
 3. Add `FULLSEND_MINT_URL` as a repository **variable** with value
    `https://mint.fullsend.sh`. The gateway URL and model are in
    `config.yaml`; do not put tokens in that file or in Actions variables.
